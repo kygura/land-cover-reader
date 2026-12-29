@@ -7,17 +7,17 @@ const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let D, R, N, LAST;                       // page data, replay, number of photos, index of the last snapshot
 
 /* ---------- the scene ---------- */
-const FOCAL = 1.9, SIZE = .0178, COLS = 75;
+const FOCAL = 3.4, SIZE = .0178, COLS = 75;
 const VS = `#version 300 es
 precision highp float;in vec3 a,b;in float id,bad;uniform float t,yaw,pit,dist,asp,h,only,pick,rows;uniform vec3 at;uniform vec2 str;out vec2 tile;out float wrong,hit,fog;
 void main(){vec3 p=mix(a,b,t*t*(3.-2.*t));p.xy*=str;p-=at;float c=cos(yaw),s=sin(yaw);p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);c=cos(pit);s=sin(pit);p=vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);
-float z=dist-p.z;gl_Position=vec4(p.x*${FOCAL}/asp,p.y*${FOCAL},(z-.02)/8.*z*2.-z,z);wrong=bad;hit=abs(id-pick)<.5?1.:0.;if(only>.5&&bad<.5)gl_Position.z=.49*gl_Position.z+.5*gl_Position.w;else if(only>.5)gl_Position.z=.49*gl_Position.z-.49*gl_Position.w;if(hit>.5)gl_Position.z=-.99*gl_Position.w;
+float z=dist-p.z;gl_Position=vec4(p.x*${FOCAL}/asp,p.y*${FOCAL},(z-.02)/16.*z*2.-z,z);wrong=bad;hit=abs(id-pick)<.5?1.:0.;if(only>.5&&bad<.5)gl_Position.z=.49*gl_Position.z+.5*gl_Position.w;else if(only>.5)gl_Position.z=.49*gl_Position.z-.49*gl_Position.w;if(hit>.5)gl_Position.z=-.99*gl_Position.w;
 gl_PointSize=z<.05?0.:max(2.,${SIZE}*(1.+hit*1.6+only*bad*.7)*${FOCAL}*h/z);tile=vec2(mod(id,${COLS}.),floor(id/${COLS}.));fog=clamp((z-dist)/2.4,0.,.45);}`;
 const FS = `#version 300 es
 precision highp float;uniform sampler2D atlas;uniform float only,rows;in vec2 tile;in float wrong,hit,fog;out vec4 o;
 void main(){vec2 q=gl_PointCoord;vec3 c=texture(atlas,(tile+mix(vec2(.03),vec2(.97),q))/vec2(${COLS}.,rows)).rgb;c=pow(c,vec3(.8))*1.25*(1.-fog);
 float e=max(abs(q.x-.5),abs(q.y-.5));if(only>.5&&wrong<.5&&hit<.5)c*=.2;if(only>.5&&wrong>.5&&e>.45)c=vec3(1.,.353,.165);if(hit>.5&&e>.43)c=vec3(1.);o=vec4(c,1);}`;
-let gl, U = {}, L, P, cur = 0, playing = true, last = 0, base = 0, yaw = 0, pit = .16, dist, home, at = [0, 0, 0], goal = null, only = 0, pick = -1, clock = 0, bufs, loaded = -1, recall, W = 1, H = 1, str = [1, 1], half, mids, onscreen = true, tidy = 0, middle;
+let gl, U = {}, L, P, cur = 0, playing = true, last = 0, base = 0, yaw = 0, pit = .16, dist, home, at = [0, 0, 0], goal = null, only = 0, pick = -1, clock = 0, bufs, loaded = -1, recall, core, W = 1, H = 1, str = [1, 1], half, mids, onscreen = true, tidy = 0, middle;
 const spots = NAMES.map(() => ({ on: false }));
 
 function program() {
@@ -31,8 +31,11 @@ function fill(i, data, size, type, norm) { gl.bindBuffer(gl.ARRAY_BUFFER, bufs[i
 // Fit the finished layout to the space there is. UMAP's axes mean nothing, so stretching one is fair.
 function fit() {
   const r = $('view').getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); const asp = W / H;
-  const [ex, ey] = half; if (asp > ex / ey) { str = [Math.min(2.2, asp * ey / ex * .92), 1]; home = ey * FOCAL * 1.16 + .25; } else { str = [1, Math.min(1.8, ex / asp / ey * .85)]; home = ex / asp * FOCAL * 1.04 + .2; }
-  middle = [mids[0] * str[0], mids[1] * str[1], mids[2]]; if (pick < 0) { dist = home; at = middle.slice(); goal = null; }
+  const [ex, ey] = half; str = asp > ex / ey ? [Math.min(2.2, asp * ey / ex * .92), 1] : [1, Math.min(1.8, ex / asp / ey * .85)];
+  middle = [mids[0] * str[0], mids[1] * str[1], mids[2]];
+  const keep = [yaw, pit, dist, at]; pit = .16; at = middle; home = 2;   // step back until every photo fits, at both ends of the sway
+  const out = () => [-.42, 0, .42].some(v => { yaw = v; for (let i = 0; i < N; i += 3) { const [x, y, w] = project(where(i, LAST - 1, 1)); if (w < .3 || x < 14 || x > W - 14 || y < 18 || y > H - 22) return true; } return false; });
+  for (dist = home; dist < 12 && out(); dist += .1); home = dist; [yaw, pit, dist, at] = keep; if (pick < 0) { dist = home; at = middle.slice(); goal = null; }
 }
 function segment(k) {   // load the two snapshots we're between, and which photos are wrong at the nearer one
   const near = Math.round(cur), key = k * 100 + near; if (key === loaded) return; loaded = key;
@@ -45,10 +48,10 @@ function project(q) { let x = q[0] - at[0], y = q[1] - at[1], z = q[2] - at[2], 
 
 // Put each land type's name in empty space beside its photos, with a line to the nearest one.
 function place(k, f) {
-  const C = 10, gw = Math.ceil(W / C), gh = Math.ceil(H / C), full = new Uint8Array(gw * gh), near = Math.round(cur), xs = new Float32Array(N), ys = new Float32Array(N), mid = NAMES.map(() => [[], []]);
+  const C = 10, gw = Math.ceil(W / C), gh = Math.ceil(H / C), full = new Uint8Array(gw * gh), front = new Float32Array(gw * gh).fill(1e9), zs = new Float32Array(N), near = Math.round(cur), xs = new Float32Array(N), ys = new Float32Array(N), mid = NAMES.map(() => [[], []]);
   for (let i = 0; i < N; i++) {
-    const [x, y, w] = project(where(i, k, f)); xs[i] = w > .05 ? x : -1e4; ys[i] = y; if (w < .05) continue; const s = SIZE * FOCAL * H / w / 2 + 3;
-    for (let a = Math.max(0, Math.floor((x - s) / C)); a <= Math.min(gw - 1, (x + s) / C); a++) for (let b = Math.max(0, Math.floor((y - s) / C)); b <= Math.min(gh - 1, (y + s) / C); b++) full[b * gw + a] = 1;
+    const [x, y, w] = project(where(i, k, f)); xs[i] = w > .05 ? x : -1e4; ys[i] = y; zs[i] = w; if (w < .05) continue; const s = SIZE * FOCAL * H / w / 2 + 3;
+    for (let a = Math.max(0, Math.floor((x - s) / C)); a <= Math.min(gw - 1, (x + s) / C); a++) for (let b = Math.max(0, Math.floor((y - s) / C)); b <= Math.min(gh - 1, (y + s) / C); b++) { full[b * gw + a] = 1; front[b * gw + a] = Math.min(front[b * gw + a], w); }
     mid[R.label[i]][0].push(x); mid[R.label[i]][1].push(y);
   }
   const used = [[W - 130, H - 62, 130, 62]], wires = [], med = v => v.sort((a, b) => a - b)[v.length >> 1];
@@ -57,16 +60,17 @@ function place(k, f) {
   const hits = ([x1, y1, x2, y2], [x, y, w, h]) => { for (let q = 0; q <= 12; q++) { const u = x1 + (x2 - x1) * q / 12, v = y1 + (y2 - y1) * q / 12; if (u > x - 4 && u < x + w + 4 && v > y - 2 && v < y + h + 2) return true; } return false; };
   NAMES.forEach((_, c) => {
     const S = spots[c], e = $('labels').children[c], w = e.offsetWidth, h = e.offsetHeight; if (recall[near][c] < .7 || !mid[c][0].length) { S.on = false; return; }
-    const own = []; for (let i = 0; i < N; i++) if (R.label[i] === c && P[near * N + i] === c) own.push(i); if (!own.length) { S.on = false; return; }
+    const own = []; for (const i of core[near][c]) { const a = Math.floor(xs[i] / C), b = Math.floor(ys[i] / C); if (a >= 0 && b >= 0 && a < gw && b < gh && zs[i] < front[b * gw + a] + .06) own.push(i); }   // in the thick of the group, and not hidden
+    if (!own.length) { S.on = false; return; }
     const cx = med(mid[c][0]), cy = med(mid[c][1]); let best = null;
     for (let a = 0; a < 24; a++) for (let r = 10; r < 330; r += 8) {
       const an = a / 24 * 6.2832, x = cx + Math.cos(an) * (r + w / 2) - w / 2, y = cy + Math.sin(an) * (r + h / 2) - h / 2; if (!free(x, y, w, h)) continue;
       let d = 1e9, to = -1; for (const i of own) { const u = Math.max(x, Math.min(x + w, xs[i])) - xs[i], v = Math.max(y, Math.min(y + h, ys[i])) - ys[i], q = u * u + v * v; if (q < d) { d = q; to = i; } }
       d = Math.sqrt(d); const wire = [Math.max(x, Math.min(x + w, xs[to])), Math.max(y, Math.min(y + h, ys[to])), xs[to], ys[to]], box = [x, y, w, h];
-      if (d < 110 && !used.some(u => hits(wire, u)) && !wires.some(u => hits(u, box))) { const score = d - (S.on && S.a === a ? 30 : 0); if (!best || score < best.score) best = { score, x, y, a, to, wire, box }; } break;
+      if (d < 110 && !used.some(u => hits(wire, u)) && !wires.some(u => hits(u, box))) { const score = d - (S.on && S.a === a ? 30 : 0); if (!best || score < best.score) best = { score, x, y, a, to, wire, box }; break; }
     }
     if (!best) { S.on = false; return; } used.push(best.box); wires.push(best.wire);
-    if (!S.on) { S.x = best.x; S.y = best.y; } Object.assign(S, { on: true, tx: best.x, ty: best.y, a: best.a, to: best.to, w, h });
+    if (!S.on || Math.hypot(S.x - best.x, S.y - best.y) > 70) { S.x = best.x; S.y = best.y; } Object.assign(S, { on: true, tx: best.x, ty: best.y, a: best.a, to: best.to, w, h });
   });
 }
 function draw(k, f, dt) {
@@ -98,13 +102,13 @@ function hands() {
   c.onpointermove = e => { const q = pts.get(e.pointerId); if (!q) return; const dx = e.offsetX - q[0], dy = e.offsetY - q[1]; pts.set(e.pointerId, [e.offsetX, e.offsetY]); moved += Math.abs(dx) + Math.abs(dy); if (pts.size === 2) { const [a, b] = [...pts.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoom(gap / g); gap = g; } else { base += dx * .006; pit = Math.max(-1.3, Math.min(1.3, pit + dy * .006)); } };
   c.onpointerup = e => { pts.delete(e.pointerId); gap = 0; if (moved < 7) { const i = hitTest(e.offsetX, e.offsetY); if (i >= 0) open(i); } }; c.onpointercancel = e => pts.delete(e.pointerId);
   c.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(Math.exp(e.deltaY * .006)); }, { passive: false });   // a plain wheel scrolls the page
-  $('in').onclick = () => { goal = { at: goal?.at || at, dist: Math.max(.3, (goal?.dist || dist) * .72) }; }; $('out').onclick = () => { const d = Math.min(home, (goal?.dist || dist) / .72); goal = { at: d > home * .8 ? middle : at, dist: d }; };
+  $('in').onclick = () => { goal = { at: goal?.at || at, dist: Math.max(.6, (goal?.dist || dist) * .72) }; }; $('out').onclick = () => { const d = Math.min(home, (goal?.dist || dist) / .72); goal = { at: d > home * .8 ? middle : at, dist: d }; };
   $('t').oninput = e => { playing = false; cur = +e.target.value; $('play').textContent = cur >= LAST ? 'Replay' : 'Play'; };
   $('play').onclick = () => { if (playing) { playing = false; $('play').textContent = 'Play'; return; } if (cur >= LAST) { cur = 0; if (pick >= 0) shut(); else goal = { at: middle, dist: home }; } playing = true; $('play').textContent = 'Pause'; };
   $('wrong').onclick = () => { only = only ? 0 : 1; $('wrong').setAttribute('aria-pressed', !!only); $('any').textContent = only ? 'Open a mistake' : 'Open a photo'; };
   $('any').onclick = () => { if (only) { playing = false; cur = LAST; $('t').value = cur; $('play').textContent = 'Replay'; } const o = R.label.map((l, i) => i).filter(i => !only || P[LAST * N + i] !== R.label[i]); open(o[Math.floor(Math.random() * o.length)]); };
   $('close').onclick = () => { shut(); $('any').focus({ preventScroll: true }); };
-  const zoom = f => { goal = null; dist = Math.max(.3, Math.min(home * 1.3, dist * f)); };
+  const zoom = f => { goal = null; dist = Math.max(.6, Math.min(home * 1.3, dist * f)); };
 }
 
 /* ---------- one photo, read live ---------- */
@@ -189,6 +193,10 @@ async function start() {
   [R, L, P] = await Promise.all([fetch('scene/replay.json').then(r => r.json()), bin('scene/layout.bin').then(b => new Int16Array(b)), bin('scene/preds.bin').then(b => new Uint8Array(b)), atlas.decode()]);
   N = R.label.length; LAST = R.steps.length - 1; $('t').max = LAST;
   const count = Array(10).fill(0); R.label.forEach(l => count[l]++); recall = R.steps.map((_, k) => { const r = Array(10).fill(0); R.label.forEach((l, i) => { if (P[k * N + i] === l) r[l]++; }); return r.map((v, c) => v / count[c]); });
+  core = R.steps.map((_, k) => NAMES.map((_, c) => {   // the 70% of a land type's photos nearest its middle, so names don't point at strays
+    const own = []; R.label.forEach((l, i) => { if (l === c && P[k * N + i] === c) own.push(i); }); const at = (i, d) => L[(k * N + i) * 3 + d], m = [0, 1, 2].map(d => own.map(i => at(i, d)).sort((a, b) => a - b)[own.length >> 1]);
+    return own.map(i => [Math.hypot(at(i, 0) - m[0], at(i, 1) - m[1], at(i, 2) - m[2]), i]).sort((a, b) => a[0] - b[0]).slice(0, Math.ceil(own.length * .7)).map(q => q[1]);
+  }));
   const ends = [0, 1, 2].map(d => { const v = Array.from({ length: N }, (_, i) => L[(LAST * N + i) * 3 + d] / 32767).sort((a, b) => a - b); return [v[Math.floor(N * .003)], v[Math.floor(N * .997)]]; });
   half = ends.map(([a, b]) => (b - a) / 2); mids = ends.map(([a, b]) => (a + b) / 2);
   $('labels').append(...NAMES.map(n => el('div', { textContent: n }))); $('lines').append(...NAMES.map(() => document.createElementNS('http://www.w3.org/2000/svg', 'line')));
