@@ -1,0 +1,7 @@
+data/
+checkpoints/
+__pycache__/
+.venv/
+node_modules/
+*.pyc
+previews/

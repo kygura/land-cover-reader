@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Land cover reader</title>
+<meta name="description" content="A small neural network learns to read satellite photos. Replay its training, open any photo, and see where it fails.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css"></head><body>
+<nav><span>Land cover reader</span><span id="draft" hidden>Draft, validation results</span><a href="#results">Results</a><a href="#method">Method</a><a href="#limits">Limits</a></nav>
+
+<header>
+ <div><h1>Watch a model learn to read land from space</h1>
+ <p>Each tile is a satellite photo from a region the model never trained on. As training runs, photos it finds alike move together.</p></div>
+ <div class="count" aria-live="off"><b id="right">0</b><span>of 5,400 photos right</span></div>
+</header>
+
+<div class="stage" id="stage">
+ <div class="view" id="view"><canvas id="gl" aria-label="5,400 satellite photos in 3D, grouped by how alike the model finds them" role="img"></canvas><svg id="lines" aria-hidden="true"></svg><div id="labels" aria-hidden="true"></div>
+  <div class="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="out" aria-label="Zoom out">−</button></div></div>
+ <aside id="panel" hidden aria-live="polite">
+  <div class="top"><span id="which"></span><button type="button" id="close">Close</button></div>
+  <div class="photo"><canvas id="photo" width="512" height="512" role="img" aria-label="The chosen satellite photo"></canvas><canvas id="heat" width="512" height="512" aria-hidden="true"></canvas></div>
+  <label class="check"><input type="checkbox" id="showheat" checked><span id="heatname">Show where it looked</span></label>
+  <p id="answer"></p><p id="verdict"></p><div id="classes"></div>
+  <div id="past"></div><p class="note" id="speed"></p>
+ </aside>
+</div>
+<div class="controls">
+ <button type="button" id="play">Pause</button>
+ <div class="time"><label for="t" id="step">Before training</label><input id="t" type="range" min="0" max="8" step="0.01" value="0"></div>
+ <button type="button" id="wrong" aria-pressed="false">Show mistakes</button><button type="button" id="any">Open a photo</button>
+</div>
+
+<main>
+<section id="results">
+ <h2>Results</h2>
+ <div class="two">
+  <div><p class="big" id="acc"></p><p id="acctext"></p></div>
+  <div><h3>Against other models</h3><div class="bars" id="compare"></div><p class="note" id="comparenote"></p></div>
+ </div>
+ <div class="two">
+  <div><h3>How much of each land type it finds</h3><div class="bars" id="recall"></div><p class="note" id="pairs"></p></div>
+  <div><h3>When it says 80% sure, is it right 80% of the time?</h3><svg id="calib" role="img" aria-label="Stated confidence against how often the model was right"></svg><p class="note" id="calibsay"></p></div>
+ </div>
+</section>
+<section id="method">
+ <h2>Method</h2>
+ <div class="three">
+  <div><h3>Data</h3><p>EuroSAT: 27,000 labelled Sentinel-2 photos of Europe, each 640 m across, in ten land types.</p></div>
+  <div><h3>Training</h3><p>A MobileNetV3-Small network, first trained on everyday photos, then fine-tuned on 16,200 satellite photos. It is 4 MB and runs in your browser.</p></div>
+  <div><h3>Testing</h3><p>Training, validation and test photos come from separate bands of longitude. In a random split, 23% of test photos touch or overlap a training photo, which flatters the score.</p></div>
+ </div>
+</section>
+<section id="limits">
+ <h2>Limits</h2>
+ <div class="three">
+  <div><h3>Ten answers only</h3><p>It always picks one of ten European land types, even for a desert or a cloud.</p></div>
+  <div><h3>Colour photos only</h3><p>It sees red, green and blue. The satellite records 13 bands, and some of the others separate plants better.</p></div>
+  <div><h3>Highlights are hints</h3><p>The highlighted area shows what raised the score. It’s coarse, and it doesn’t prove why.</p></div>
+ </div>
+ <p class="note credit">Photos and labels: <a href="https://github.com/phelber/EuroSAT">EuroSAT</a> by Helber, Bischke, Dengel and Borth, MIT licence. Contains modified Copernicus Sentinel data. Regional split published with <a href="https://github.com/torchgeo/torchgeo">TorchGeo</a>. Built with Claude Code. In the 3D view, only closeness matters: directions and gaps between far-apart groups carry little meaning.</p>
+</section>
+</main>
+<script src="app.js"></script></body></html>
