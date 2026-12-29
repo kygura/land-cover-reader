@@ -10,7 +10,7 @@
 <header>
  <div><h1>Watch a model learn to read land from space</h1>
  <p>Each tile is a satellite photo from a region the model never trained on. As training runs, photos it finds alike move together.</p></div>
- <div class="count" aria-live="off"><b id="right">0</b><span>of 5,400 photos right</span></div>
+ <div class="count" aria-live="off"><b id="right">0</b><span>of 5,400 validation photos right</span></div>
 </header>
 
 <div class="stage" id="stage">
@@ -47,7 +47,7 @@
  <div class="three">
   <div><h3>Data</h3><p>EuroSAT: 27,000 labelled Sentinel-2 photos of Europe, each 640 m across, in ten land types.</p></div>
   <div><h3>Training</h3><p>A MobileNetV3-Small network, first trained on everyday photos, then fine-tuned on 16,200 satellite photos. It is 4 MB and runs in your browser.</p></div>
-  <div><h3>Testing</h3><p>Training, validation and test photos come from separate bands of longitude. In a random split, 23% of test photos touch or overlap a training photo, which flatters the score.</p></div>
+  <div><h3>Testing</h3><p>Training, validation and test photos come from separate bands of longitude. In a random split, 23% of test photos touch or overlap a training photo, which makes the test easier.</p></div>
  </div>
 </section>
 <section id="limits">
