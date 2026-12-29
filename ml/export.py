@@ -83,7 +83,7 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument("--ship", required=True); ship = p.parse_args().ship
     names, x, y = load("val")
     logits = export_model(ship, x); export_photos(names, x); page, _ = results(ship, logits, y)
-    (WEB / "data.json").write_text(json.dumps(dict(classes=CLASSES, **page)))
+    (WEB / "data.json").write_text(json.dumps(dict(classes=CLASSES, validation=float((logits.argmax(1) == y).float().mean()), **page)))
     s = page["shipped"]; print(page["phase"], "right", round(s["accuracy"] * page["images"]), "of", page["images"], "T", s["temperature"], "ECE", s["ece_before"], "->", s["ece_after"])
 
 

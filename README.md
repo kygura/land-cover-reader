@@ -1,65 +1,73 @@
 # Land cover reader
 
-A small neural network looks at a satellite photo and says what the land is: forest, river, motorway, vineyard and so on, ten types in all. The page replays its training in 3D. You can open any photo to see its answer, how sure it is, which part of the photo led there, and where it gets things wrong. The model runs in your browser, so nothing is sent to a server.
+Classifies Sentinel-2 satellite photos into ten land types. The model is a 4 MB MobileNetV3-Small and runs in the browser. The page replays its training on 5,400 validation photos in 3D. Selecting a photo shows the prediction, the confidence, a heatmap and the correct label.
 
 ## Results
 
-It names **94.4%** of the test photos correctly: 5,100 of 5,400, all from regions it never saw in training. I ran the final test once, after every choice was fixed.
+**94.4%** on the test set: 5,100 of 5,400 photos, all from a region outside the training data.
 
-| Model | Test photos right | Balanced accuracy |
+| Model | Test accuracy | Balanced accuracy |
 |---|---|---|
-| Colour only (logistic regression on colour statistics) | 63.4% | 62.3% |
-| Small network trained from scratch | 87.6% | 86.7% |
-| **MobileNetV3-Small, fine-tuned (this one, 4 MB)** | **94.4%** | **91.2%** |
+| Logistic regression on colour statistics | 63.4% | 62.3% |
+| Small CNN from scratch | 87.6% | 86.7% |
+| **MobileNetV3-Small, fine-tuned (4 MB, used here)** | **94.4%** | **91.2%** |
 | MobileNetV3-Large, fine-tuned (12 MB) | 95.9% | 94.2% |
 
-Percentages are rounded down. Balanced accuracy is the average over the ten land types, so common types don't dominate it. Chance in which photos were drawn could move the 94.4% between 93.8% and 95.0%. That doesn't cover moving to other parts of the world.
+Percentages are rounded down. Balanced accuracy is the mean recall over the ten land types. The 95% interval for 94.4% is 93.8% to 95.0%; it covers sampling of the test photos only.
 
-**It dropped from validation.** On the validation photos the same model got 97.3%. Those photos helped me choose the model, and the test region is further from the training region, so some drop was expected.
+The model used here scored 97.3% on validation. The validation photos were used to choose it, and they lie closer to the training region than the test photos do.
 
-**Three runs, not one.** I trained the same recipe three times from different random starts. Validation gave 97.3%, 97.2% and 96.9%; the test gave 94.4%, 95.3% and 94.9%. The page uses the first run, which I picked before the other two existed. It was the best on validation and the worst on the test. I kept it, because swapping models after seeing the test would make the test meaningless.
+Three runs of the same recipe with different random seeds:
 
-**The larger model is better on new regions.** On validation it was ahead by only 22 photos, so I chose the smaller download. On the test it was ahead by 81. I only trained it once, so part of that could be luck.
+| Run | Validation | Test |
+|---|---|---|
+| 1 (used here) | 97.3% | 94.4% |
+| 2 | 97.2% | 95.3% |
+| 3 | 96.9% | 94.9% |
 
-**The usual test would have looked better.** With a random split, the same recipe scores 98.7%. Part of that gap comes from testing on places next to the training photos, and part from the eastern region being different.
+Run 1 was chosen before runs 2 and 3 existed. It stayed after the test, because choosing a model by its test score would bias that score.
 
-## How it works
+MobileNetV3-Large was 22 photos ahead on validation and 81 ahead on the test. It was trained once, so there is no estimate of how much its score varies between runs.
 
-### The training loop
+The same recipe scores 98.7% on a random split, where 23% of test photos touch or overlap a training photo.
 
-The network sees 64 photos at a time and scores all ten land types for each. Cross-entropy loss measures how far those scores are from the right labels. PyTorch works out how each weight contributed to the loss, and the AdamW optimiser nudges the weights to reduce it. One pass over the 16,200 training photos is an epoch, and training runs for ten.
+## Method
 
-The learning rate climbs briefly at the start, then falls smoothly towards zero, so the steps are large early on and careful at the end. Photos are flipped and turned at random, because land has no "up" from space. Their colours shift a little too, to imitate haze and season. See [`ml/train.py`](ml/train.py).
+### Training loop
+
+Each step scores a batch of 64 photos against the ten land types. Cross-entropy loss compares the scores with the labels, backpropagation computes the gradient of the loss for every weight, and AdamW updates the weights. One epoch is a pass over the 16,200 training photos. Training runs for ten epochs and keeps the one with the best balanced accuracy on validation, here epoch 8.
+
+The learning rate rises over the first 5% of steps, then follows a cosine curve down to zero. Photos are randomly flipped, turned by quarter turns and shifted in colour. Code: [`ml/train.py`](ml/train.py).
 
 ### Fine-tuning
 
-The network starts from weights trained on ImageNet, a large set of everyday photos. It already knows edges, textures and shapes. I replaced its last layer with a new one for ten land types and kept training the whole network. The new layer learns four times faster than the rest, because it starts from nothing.
+The network starts from ImageNet weights. Its last layer is replaced with a new one for ten classes, and all layers are trained. The new layer has random weights, so its learning rate is four times higher.
 
-This is the biggest gain over a plain neural network: 94.4% on the test, against 87.6% for the network trained from scratch. The two also differ in design and input size, so not all of that gap comes from the head start. Enlarging the photos from 64 to 224 pixels, the size the original weights were trained on, also helped: without the colour shifts, the same model went from 93.7% to 97.2% on validation.
+The fine-tuned model scores 94.4% on the test and the CNN trained from scratch 87.6%. They also differ in design and input size, so the gap isn't due to pretraining alone. Resizing the photos from 64 to 224 pixels raised validation accuracy from 93.7% to 97.2%, measured without the colour shifts.
 
 ### Evaluation
 
-The photos are split by longitude: training in the west, validation in the middle, testing in the east. In a random split, 23% of test photos touch or overlap a training photo, so the model is partly tested on places it has already seen. In this split none do, and every test photo is more than 5 km from the nearest training photo.
+The photos are split by longitude: training in the west, validation in the middle, test in the east. No test photo overlaps a training photo, and every one is more than 5 km from the nearest.
 
-All choices use training and validation photos only. [`ml/evaluate.py`](ml/evaluate.py) is the only file that loads the test photos, and it refuses to run a second time.
+Models were chosen on validation scores. [`ml/evaluate.py`](ml/evaluate.py) is the only file that loads the test photos. It ran once and refuses to run again.
 
-Confidence is checked too: when the model says 80%, it should be right about 80% of the time. One number, fitted on validation photos, softens the scores before they are shown. It helps, but in the new region the model is still too sure of itself: when it said about 85%, it was right 74% of the time.
+Confidence is adjusted with temperature scaling, fitted on the validation photos. This lowered the calibration error on the test from 2.7% to 2.0%, both rounded up. The model is still overconfident there: predictions with a mean confidence of 85% were correct 74% of the time.
 
-### The highlighted area
+### Heatmap
 
-The network ends by averaging over the photo and applying one linear layer. That means its score for a land type is the average of the scores of each region, and the highlight shows those region scores. It is coarse, a 7 × 7 grid, and it shows what raised the score, which doesn't prove why.
+The network averages its feature map over the photo and applies one linear layer, so a class score equals the average of the scores of the individual regions. The heatmap shows those region scores on a 7 × 7 grid.
 
-### The 3D view
+### 3D view
 
-Nine times during training, I saved what the network makes of all 5,400 validation photos. UMAP turns each set into 3D positions, so photos the network finds alike sit close together. Only closeness matters: directions, and gaps between distant groups, mean little.
+Features of the 5,400 validation photos were saved at nine points in training and reduced to three dimensions with UMAP. Photos with similar features sit close together. Axes and distances between separate groups carry little meaning.
 
-## Where it fails
+## Known errors
 
-- **Orchards and vineyards**: it finds 69.0% of them. 91 of the 307 were read as wild grass.
-- **Pasture**: it finds 67.8%, though the test has only 115 pasture photos. The most common mix-up is again wild grass.
-- **Woods near Vienna.** I tried an earlier version on a full Sentinel-2 scene of Vienna, and it called much of the Vienna Woods pasture. A good score on EuroSAT doesn't carry over to every scene.
-- **Anything outside the ten types.** It has no way to say "none of these", so a cloud or a desert still gets one of the ten answers.
-- **Colour only.** It sees red, green and blue. Sentinel-2 records 13 bands, and some of the others separate plants better.
+- Orchards and vineyards: 69.0% recall. 91 of 307 were classified as wild grass.
+- Pasture: 67.8% recall on 115 photos. 35 were classified as wild grass.
+- An earlier version, run on a full Sentinel-2 scene of Vienna, classified much of the Vienna Woods as pasture.
+- Every input gets one of the ten types, including clouds and desert.
+- The model uses red, green and blue only. Sentinel-2 records 13 bands.
 
 ## Run it
 
@@ -77,11 +85,11 @@ Training takes about 18 minutes on four CPU cores.
 
 ## Who did what
 
-Claude Code wrote the code, ran the training and drafted this README. I set the goal and the rules: an untouched test set, a simple baseline, real numbers only. I also chose the design direction.
+Claude Code wrote the code, ran the training and drafted this README. I set the goal, the rules (an untouched test set, a simple baseline, real numbers) and the design direction.
 
 ## Data and licences
 
 - [EuroSAT](https://github.com/phelber/EuroSAT) by Helber, Bischke, Dengel and Borth, MIT licence. Contains modified Copernicus Sentinel data.
-- Regional split as published with [TorchGeo](https://github.com/torchgeo/torchgeo).
+- Longitude split from [TorchGeo](https://github.com/torchgeo/torchgeo).
 - [Geist](https://github.com/vercel/geist-font) typeface, SIL Open Font License.
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime), MIT licence.

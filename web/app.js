@@ -41,7 +41,7 @@ function segment(k) {   // load the two snapshots we're between, and which photo
   const near = Math.round(cur), key = k * 100 + near; if (key === loaded) return; loaded = key;
   fill(0, L.subarray(k * N * 3, (k + 1) * N * 3), 3, gl.SHORT, true); fill(1, L.subarray((k + 1) * N * 3, (k + 2) * N * 3), 3, gl.SHORT, true);
   fill(3, Float32Array.from({ length: N }, (_, i) => P[near * N + i] !== R.label[i]), 1, gl.FLOAT, false);
-  $('right').textContent = num(R.right[near]); $('step').textContent = near ? `Training step ${num(R.steps[near])} of ${num(R.steps[LAST])}` : 'Before training';
+  $('right').textContent = num(R.right[near]); $('step').textContent = `Step ${num(R.steps[near])} of ${num(R.steps[LAST])}`;
 }
 function where(i, k, f) { const m = f * f * (3 - 2 * f), g = d => { const a = L[(k * N + i) * 3 + d]; return (a + (L[((k + 1) * N + i) * 3 + d] - a) * m) / 32767; }; return [g(0) * str[0], g(1) * str[1], g(2)]; }
 function project(q) { let x = q[0] - at[0], y = q[1] - at[1], z = q[2] - at[2], c = Math.cos(yaw), s = Math.sin(yaw), u = c * x + s * z; z = -s * x + c * z; x = u; c = Math.cos(pit); s = Math.sin(pit); u = c * y - s * z; z = s * y + c * z; y = u; const w = dist - z; return [(x * FOCAL * H / W / w * .5 + .5) * W, (.5 - y * FOCAL / w * .5) * H, w]; }
@@ -105,7 +105,7 @@ function hands() {
   $('in').onclick = () => { goal = { at: goal?.at || at, dist: Math.max(.6, (goal?.dist || dist) * .72) }; }; $('out').onclick = () => { const d = Math.min(home, (goal?.dist || dist) / .72); goal = { at: d > home * .8 ? middle : at, dist: d }; };
   $('t').oninput = e => { playing = false; cur = +e.target.value; $('play').textContent = cur >= LAST ? 'Replay' : 'Play'; };
   $('play').onclick = () => { if (playing) { playing = false; $('play').textContent = 'Play'; return; } if (cur >= LAST) { cur = 0; if (pick >= 0) shut(); else goal = { at: middle, dist: home }; } playing = true; $('play').textContent = 'Pause'; };
-  $('wrong').onclick = () => { only = only ? 0 : 1; $('wrong').setAttribute('aria-pressed', !!only); $('any').textContent = only ? 'Open a mistake' : 'Open a photo'; };
+  $('wrong').onclick = () => { only = only ? 0 : 1; $('wrong').setAttribute('aria-pressed', !!only); $('any').textContent = only ? 'Random mistake' : 'Random photo'; };
   $('any').onclick = () => { if (only) { playing = false; cur = LAST; $('t').value = cur; $('play').textContent = 'Replay'; } const o = R.label.map((l, i) => i).filter(i => !only || P[LAST * N + i] !== R.label[i]); open(o[Math.floor(Math.random() * o.length)]); };
   $('close').onclick = () => { shut(); $('any').focus({ preventScroll: true }); };
   const zoom = f => { goal = null; dist = Math.max(.6, Math.min(home * 1.3, dist * f)); };
@@ -136,16 +136,16 @@ async function read(i) {
 }
 async function open(i) {
   const first = pick < 0; pick = i; const k = Math.min(LAST - 1, Math.floor(cur));
-  $('panel').hidden = false; $('stage').classList.add('open'); fit(); goal = { at: where(i, k, cur - k), dist: Math.min(dist, home * .5) }; $('which').textContent = `Photo ${num(i + 1)}, 640 m across`; $('heat').getContext('2d').clearRect(0, 0, 512, 512); $('photo').getContext('2d').clearRect(0, 0, 512, 512);
-  $('answer').textContent = session ? '' : 'Loading the model'; $('verdict').textContent = session ? '' : 'It runs on your device, so the first photo takes a moment.'; $('classes').replaceChildren(); $('speed').textContent = ''; history(i);
+  $('panel').hidden = false; $('stage').classList.add('open'); fit(); goal = { at: where(i, k, cur - k), dist: Math.min(dist, home * .5) }; $('which').textContent = `Photo ${num(i + 1)}`; $('heat').getContext('2d').clearRect(0, 0, 512, 512); $('photo').getContext('2d').clearRect(0, 0, 512, 512);
+  $('answer').textContent = session ? '' : 'Loading model'; $('verdict').textContent = ''; $('classes').replaceChildren(); $('speed').textContent = ''; history(i);
   if (first && innerWidth <= 800) $('panel').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
   try { const r = await read(i); if (pick !== i) return; result = r; shown = r.p.indexOf(Math.max(...r.p)); report(i); bars(); heat(); }
-  catch (e) { console.error(e); if (pick === i) { $('answer').textContent = 'The model didn’t load'; $('verdict').textContent = 'Check your connection, then select the photo again.'; } }
+  catch (e) { console.error(e); if (pick === i) { $('answer').textContent = 'Model failed to load'; $('verdict').textContent = 'Check your connection and select the photo again.'; } }
 }
 function shut() { pick = -1; $('panel').hidden = true; $('stage').classList.remove('open'); fit(); }
 function report(i) {
-  const best = result.p.indexOf(Math.max(...result.p)), t = R.label[i]; $('answer').textContent = `${NAMES[best]}, ${pct(result.p[best])} sure`;
-  $('verdict').replaceChildren(...(best === t ? ['Right. EuroSAT has the same label.'] : [el('b', { textContent: 'Wrong.' }), ` EuroSAT labels it ${low(t)}.`])); $('speed').textContent = `Read on your device in ${Math.max(1, Math.round(result.ms))} ms.`;
+  const best = result.p.indexOf(Math.max(...result.p)), t = R.label[i]; $('answer').textContent = `${NAMES[best]}, ${pct(result.p[best])}`;
+  $('verdict').replaceChildren(...(best === t ? ['Correct'] : [el('b', { textContent: 'Wrong.' }), ` Label: ${low(t)}`])); $('speed').textContent = `${Math.max(1, Math.round(result.ms))} ms on this device`;
 }
 function bars() {
   $('classes').replaceChildren(...result.p.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(([p, i]) => {
@@ -157,33 +157,33 @@ function heat() {   // evidence for this land type compared with the average typ
   const w = result.w, n = w * w, v = Array.from({ length: n }, (_, r) => { let m = 0; for (let c = 0; c < 10; c++) m += result.map[c * n + r]; return result.map[shown * n + r] - m / 10; });
   const lo = Math.min(...v), hi = Math.max(...v), small = el('canvas', { width: w, height: w }), g = small.getContext('2d'), im = g.createImageData(w, w);
   v.forEach((s, r) => im.data.set([255, 90, 42, 200 * Math.pow((s - lo) / (hi - lo || 1), 2.4)], r * 4)); g.putImageData(im, 0, 0);
-  const h = $('heat').getContext('2d'); h.clearRect(0, 0, 512, 512); h.imageSmoothingQuality = 'high'; h.drawImage(small, 0, 0, 512, 512); $('heatname').textContent = `Show where it saw ${low(shown)}`;
+  const h = $('heat').getContext('2d'); h.clearRect(0, 0, 512, 512); h.imageSmoothingQuality = 'high'; h.drawImage(small, 0, 0, 512, 512); $('heatname').textContent = `Heatmap: ${low(shown)}`;
 }
 function history(i) {   // what it answered at each saved moment, listing only the changes
   const rows = []; R.steps.forEach((s, k) => { const p = P[k * N + i]; if (!rows.length || rows.at(-1)[1] !== p) rows.push([s, p]); });
-  $('past').replaceChildren(el('h3', { textContent: 'Its answer during training' }), el('ol', {}, ...rows.map(([s, p]) => el('li', {}, el('span', { textContent: s ? `From step ${num(s)}` : 'Before training' }), el('span', { textContent: NAMES[p] })))));
+  $('past').replaceChildren(el('h3', { textContent: 'Prediction by training step' }), el('ol', {}, ...rows.map(([s, p]) => el('li', {}, el('span', { textContent: `Step ${num(s)}` }), el('span', { textContent: NAMES[p] })))));
 }
 
 /* ---------- results ---------- */
 function row(name, v, on, tip) { const i = el('i'); i.style.width = pct(v, 2); return el('div', { className: 'row' + (on ? ' on' : ''), title: tip || '' }, el('span', { textContent: name }), el('span', {}, i), el('b', { textContent: pct(v, 1) })); }
 function results() {
   const s = D.shipped, test = D.phase === 'test', kind = test ? 'test' : 'validation', right = Math.round(s.accuracy * D.images); $('draft').hidden = test; $('acc').textContent = pct(s.accuracy, 1);
-  $('acctext').textContent = `It got ${num(right)} of ${num(D.images)} ${kind} photos right, all from regions it never trained on. ` + (test ? 'The test ran once, after every choice was fixed. The 3D view shows a separate set, the validation photos. It scored higher there, probably because those photos helped choose the model and lie closer to its training region.' : 'These photos also helped choose the model, so the final test may come out lower.');
-  $('compare').replaceChildren(row('Colour only', D.compare.colour_baseline.accuracy), row('Small, from scratch', D.compare.small_cnn.accuracy), row('This model, 4 MB', s.accuracy, true), row('Larger model, 12 MB', D.compare.large.accuracy), ...(test ? [row('Random split', D.random_split.accuracy)] : []));
-  $('comparenote').textContent = 'Colour only is a simple statistical model that sees the mix of colours, not shapes.' + (test ? ' Random split is this model’s recipe tested the usual way, with training and test photos mixed across the same places.' : '');
+  $('acctext').textContent = `${num(right)} of ${num(D.images)} ${kind} photos correct` + (test ? `, all from a region outside the training data. On validation: ${pct(D.validation, 1)}.` : '.');
+  $('compare').replaceChildren(row('Colour statistics', D.compare.colour_baseline.accuracy), row('CNN from scratch', D.compare.small_cnn.accuracy), row('This model (4 MB)', s.accuracy, true), row('Larger model (12 MB)', D.compare.large.accuracy), ...(test ? [row('This model, random split', D.random_split.accuracy)] : []));
+  $('comparenote').textContent = 'Colour statistics is a logistic regression baseline.' + (test ? ' The random split mixes locations: 23% of its test photos touch or overlap a training photo.' : '');
   $('recall').replaceChildren(...s.recall.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).map(([v, i]) => { const n = s.confusion[i].reduce((a, b) => a + b); return row(NAMES[i], v, false, `${num(s.confusion[i][i])} of ${num(n)} photos`); }));
   const pairs = []; s.confusion.forEach((r, i) => r.forEach((n, j) => { if (i !== j) pairs.push([n, i, j]); })); pairs.sort((a, b) => b[0] - a[0]);
-  $('pairs').textContent = 'Most common mix-ups: ' + pairs.slice(0, 3).map(([n, i, j]) => `${low(i)} read as ${low(j)} (${n})`).join(', ') + '.';
+  $('pairs').textContent = 'Most frequent errors: ' + pairs.slice(0, 3).map(([n, i, j]) => `${low(i)} as ${low(j)} (${n})`).join(', ') + '.';
   new ResizeObserver(calibration).observe($('calib').parentElement);
 }
 function calibration() {
   const s = $('calib'), w = s.clientWidth, h = 300, l = 44, X = v => l + v * (w - l - 14), Y = v => 12 + (1 - v) * (h - 56), ns = 'http://www.w3.org/2000/svg'; s.setAttribute('height', h); s.replaceChildren();
   const add = (t, a, text) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (text) e.textContent = text; s.append(e); return e; };
   for (const v of [0, .5, 1]) { add('line', { x1: X(0), x2: X(1), y1: Y(v), y2: Y(v), stroke: '#262626' }); add('text', { x: l - 10, y: Y(v) + 4, 'text-anchor': 'end' }, pct(v)); add('text', { x: X(v), y: h - 24, 'text-anchor': v === 1 ? 'end' : v ? 'middle' : 'start' }, pct(v)); }
-  add('text', { x: X(.5), y: h - 4, 'text-anchor': 'middle' }, 'How sure it said it was'); add('line', { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), stroke: '#6b6b6b', 'stroke-dasharray': '3 4' });
-  const r = D.shipped.reliability, rest = 'Height is how often it was right. Dots below the dashed line mean it was too sure of itself. Faint dots rest on fewer than 30 photos.'; $('calibsay').textContent = rest;
+  add('text', { x: X(.5), y: h - 4, 'text-anchor': 'middle' }, 'Confidence'); add('line', { x1: X(0), y1: Y(0), x2: X(1), y2: Y(1), stroke: '#6b6b6b', 'stroke-dasharray': '3 4' });
+  const r = D.shipped.reliability, rest = 'Vertical axis: accuracy. Below the dashed line, the model is overconfident. Grey points have fewer than 30 photos.'; $('calibsay').textContent = rest;
   add('polyline', { points: r.filter(q => q.n >= 30).map(q => `${X(q.confidence)},${Y(q.accuracy)}`).join(' '), fill: 'none', stroke: '#ededed', 'stroke-width': 2 });
-  for (const q of r) { const say = () => { $('calibsay').textContent = `${pct(q.confidence)} sure on average, right ${pct(q.accuracy, 1)} of the time, across ${num(q.n)} photos.`; }, back = () => { $('calibsay').textContent = rest; }; add('circle', { cx: X(q.confidence), cy: Y(q.accuracy), r: 5, fill: q.n < 30 ? '#6b6b6b' : '#ededed', stroke: '#000', 'stroke-width': 2 }); const c = add('circle', { cx: X(q.confidence), cy: Y(q.accuracy), r: 14, fill: 'transparent', tabindex: 0, role: 'img', 'aria-label': `${pct(q.confidence)} sure, right ${pct(q.accuracy, 1)}, ${q.n} photos` }); c.onpointerenter = c.onfocus = say; c.onpointerleave = c.onblur = back; }
+  for (const q of r) { const say = () => { $('calibsay').textContent = `Mean confidence ${pct(q.confidence)}, accuracy ${pct(q.accuracy, 1)}, ${num(q.n)} photos`; }, back = () => { $('calibsay').textContent = rest; }; add('circle', { cx: X(q.confidence), cy: Y(q.accuracy), r: 5, fill: q.n < 30 ? '#6b6b6b' : '#ededed', stroke: '#000', 'stroke-width': 2 }); const c = add('circle', { cx: X(q.confidence), cy: Y(q.accuracy), r: 14, fill: 'transparent', tabindex: 0, role: 'img', 'aria-label': `Confidence ${pct(q.confidence)}, accuracy ${pct(q.accuracy, 1)}, ${q.n} photos` }); c.onpointerenter = c.onfocus = say; c.onpointerleave = c.onblur = back; }
 }
 
 /* ---------- start ---------- */
@@ -208,4 +208,4 @@ async function start() {
   if (still) { playing = false; cur = LAST; $('t').value = cur; $('play').textContent = 'Replay'; }
   requestAnimationFrame(t => { last = t; frame(t); document.body.dataset.ready = 1; });
 }
-start().catch(e => { console.error(e); $('step').textContent = 'The 3D view needs a browser with WebGL 2.'; });
+start().catch(e => { console.error(e); $('step').textContent = 'The 3D view needs WebGL 2.'; });
