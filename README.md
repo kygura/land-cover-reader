@@ -2,6 +2,10 @@
 
 Classifies Sentinel-2 satellite photos into ten land types. The model is a 4 MB MobileNetV3-Small and runs in the browser. The page replays its training on 5,400 validation photos in 3D. Selecting a photo shows the prediction, the confidence, a heatmap and the correct label.
 
+**Live page: [land-cover-reader.vercel.app](https://land-cover-reader.vercel.app)**
+
+[![5,400 satellite photos in 3D, grouped by land type](docs/scene.png)](https://land-cover-reader.vercel.app)
+
 ## Results
 
 **94.4%** on the test set: 5,100 of 5,400 photos, all from a region outside the training data.
